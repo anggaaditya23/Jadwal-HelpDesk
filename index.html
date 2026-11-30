@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WorkShift Pro - Jadwal HelpDesk</title>
 
+<!-- Library untuk membuat file Microsoft Excel asli (.xlsx) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
 <style>
 :root{
   --navy:#14213d;
@@ -77,36 +80,16 @@ th{background:#f1f5f9;color:#334155;font-weight:700}
 .mobile-day.holiday .day-number{color:#b91c1c;font-weight:700}
 .mobile-day .shift{min-width:0;width:100%;padding:5px 0;font-size:11px}
 .mobile-calendar{display:none}
-
-/* KETERANGAN TANGGAL MERAH */
 .holiday-notes{
-  margin-top:16px;
-  padding:14px;
-  border:1px solid #fecaca;
-  border-left:4px solid #dc2626;
-  border-radius:10px;
-  background:#fff7f7;
+  margin-top:16px;padding:14px;border:1px solid #fecaca;
+  border-left:4px solid #dc2626;border-radius:10px;background:#fff7f7
 }
-.holiday-notes h3{
-  margin:0 0 10px;
-  color:#991b1b;
-  font-size:14px;
-}
-.holiday-note-item{
-  display:flex;
-  gap:10px;
-  align-items:flex-start;
-  padding:7px 0;
-  border-bottom:1px solid #fee2e2;
-  color:#7f1d1d;
-  font-size:12px;
-  line-height:1.5;
-}
+.holiday-notes h3{margin:0 0 10px;color:#991b1b;font-size:14px}
+.holiday-note-item{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #fee2e2;color:#7f1d1d;font-size:12px;line-height:1.5}
 .holiday-note-item:last-child{border-bottom:0}
 .holiday-note-date{min-width:125px;font-weight:700}
 .holiday-notes-empty{color:#64748b;font-size:12px}
 footer{text-align:center;color:#94a3b8;font-size:11px;padding:15px}
-
 @media(max-width:800px){
   .desktop-calendar{display:none}
   .mobile-calendar{display:block}
@@ -161,6 +144,7 @@ footer{text-align:center;color:#94a3b8;font-size:11px;padding:15px}
       <h2>Kontrol Jadwal</h2>
       <div class="toolbar-buttons">
         <button class="btn-success" onclick="toggleLock()">🔒 Kunci / Buka Jadwal</button>
+        <button class="btn-primary" id="exportExcelButton" onclick="exportExcel()">📥 Export Excel (.xlsx)</button>
         <button class="btn-light" onclick="exportCSV()">Export CSV</button>
       </div>
     </section>
@@ -171,15 +155,11 @@ footer{text-align:center;color:#94a3b8;font-size:11px;padding:15px}
         Klik kode shift untuk mengubah jadwal melalui dropdown.
         Perubahan tersimpan otomatis di browser ini.
       </div>
-
       <div class="table-wrap desktop-calendar">
         <table class="schedule-table" id="scheduleTable"></table>
       </div>
       <div class="mobile-calendar" id="mobileCalendar"></div>
-
-      <!-- Keterangan hari libur ditampilkan tepat di bawah kalender -->
       <div class="holiday-notes" id="holidayNotes"></div>
-
       <div class="legend">
         <span class="legend-item"><i class="dot" style="background:#dbeafe"></i>Pagi (P)</span>
         <span class="legend-item"><i class="dot" style="background:#fef3c7"></i>Siang (S)</span>
@@ -217,11 +197,6 @@ footer{text-align:center;color:#94a3b8;font-size:11px;padding:15px}
 const employees=["HUDA","SAHRUL","FERDI","MANAP","PAREL","ADIT"];
 const codes=["-","P","S","M","L","R","C"];
 
-/*
-  Nama hari libur mengikuti daftar tanggal yang sudah ada
-  pada kode awal. Silakan verifikasi tanggal hari libur
-  keagamaan dengan kalender resmi pemerintah.
-*/
 const holidayNames={
   "2026-01-01":"Tahun Baru Masehi",
   "2026-01-16":"Isra Mikraj Nabi Muhammad SAW",
@@ -240,7 +215,6 @@ const holidayNames={
   "2026-08-17":"Hari Kemerdekaan Republik Indonesia",
   "2026-08-25":"Maulid Nabi Muhammad SAW",
   "2026-12-25":"Hari Raya Natal",
-
   "2027-01-01":"Tahun Baru Masehi",
   "2027-01-05":"Isra Mikraj Nabi Muhammad SAW",
   "2027-02-06":"Tahun Baru Imlek",
@@ -262,7 +236,6 @@ const holidayNames={
 };
 
 const holidays=new Set(Object.keys(holidayNames));
-
 let shown=new Date(2026,10,1);
 
 function readStorage(key,fallback){
@@ -309,7 +282,6 @@ function getDates(date=shown){
   const dates=[];
   const start=new Date(date.getFullYear(),date.getMonth(),16);
   const end=new Date(date.getFullYear(),date.getMonth()+1,15);
-
   for(let current=new Date(start);current<=end;current.setDate(current.getDate()+1)){
     dates.push(new Date(current));
   }
@@ -339,27 +311,22 @@ function changeMonth(direction){
 
 function inputInitialSchedule(){
   if(shown.getFullYear()!==2026||shown.getMonth()!==10)return;
-
   const dates=getDates();
-
   employees.forEach(employee=>{
     dates.forEach((date,index)=>{
       const key=employee+"_"+dateKey(date);
-
       if(data[key]===undefined){
         data[key]=initialSchedule[employee][index]||"-";
       }
-
       if(data[key]==="A"){
         data[key]="-";
       }
     });
   });
-
   saveData();
 }
 
-/* EDIT SHIFT DENGAN DROPDOWN LANGSUNG */
+/* EDIT SHIFT DENGAN DROPDOWN */
 function editShift(element,employee,date){
   if(isLocked()){
     alert("Jadwal periode ini sudah dikunci. Buka kunci terlebih dahulu.");
@@ -369,7 +336,6 @@ function editShift(element,employee,date){
   const key=employee+"_"+dateKey(date);
   const current=data[key]||"-";
   const select=document.createElement("select");
-
   select.className="shift-dropdown";
   select.setAttribute("aria-label","Ubah jadwal "+employee);
 
@@ -401,7 +367,6 @@ function editShift(element,employee,date){
 
 function toggleLock(){
   const id=periodId();
-
   if(locks[id]){
     if(!confirm("Buka kunci jadwal periode ini?"))return;
     locks[id]=false;
@@ -409,7 +374,6 @@ function toggleLock(){
     if(!confirm("Kunci jadwal periode ini? Jadwal tidak dapat diedit sampai dibuka kembali."))return;
     locks[id]=true;
   }
-
   saveLocks();
   render();
 }
@@ -418,7 +382,6 @@ function toggleLock(){
 function renderTable(){
   const dates=getDates();
   const locked=isLocked();
-
   let html="<thead><tr><th>Karyawan</th>";
 
   dates.forEach(date=>{
@@ -432,12 +395,10 @@ function renderTable(){
 
   employees.forEach(employee=>{
     html+=`<tr><td>${employee}</td>`;
-
     dates.forEach(date=>{
       const key=employee+"_"+dateKey(date);
       let value=data[key]||"-";
       if(value==="A")value="-";
-
       html+=`<td class="${isRedDate(date)?"holiday":""}">
         <span class="shift ${value} ${locked?"disabled":""}"
           ${locked?"":`onclick="editShift(this,'${employee}',new Date(${date.getFullYear()},${date.getMonth()},${date.getDate()}))"`}>
@@ -445,7 +406,6 @@ function renderTable(){
         </span>
       </td>`;
     });
-
     html+="</tr>";
   });
 
@@ -468,7 +428,6 @@ function renderMobileCalendar(){
       const key=employee+"_"+dateKey(date);
       let value=data[key]||"-";
       if(value==="A")value="-";
-
       html+=`<div class="mobile-day ${isRedDate(date)?"holiday":""}">
         <span class="day-number">${date.getDate()}</span>
         <span class="shift ${value} ${locked?"disabled":""}"
@@ -484,12 +443,11 @@ function renderMobileCalendar(){
   document.getElementById("mobileCalendar").innerHTML=html;
 }
 
-/* KETERANGAN TANGGAL MERAH / HARI LIBUR NASIONAL */
+/* KETERANGAN TANGGAL MERAH */
 function renderHolidayNotes(){
   const dates=getDates();
   const nationalHolidays=dates.filter(date=>holidayNames[dateKey(date)]);
   const container=document.getElementById("holidayNotes");
-
   let html="<h3>📌 Keterangan Tanggal Merah / Hari Libur Nasional</h3>";
 
   if(nationalHolidays.length===0){
@@ -502,12 +460,8 @@ function renderHolidayNotes(){
 
   nationalHolidays.forEach(date=>{
     const label=date.toLocaleDateString("id-ID",{
-      weekday:"long",
-      day:"numeric",
-      month:"long",
-      year:"numeric"
+      weekday:"long",day:"numeric",month:"long",year:"numeric"
     });
-
     html+=`<div class="holiday-note-item">
       <span class="holiday-note-date">${label}</span>
       <span>— ${holidayNames[dateKey(date)]}</span>
@@ -517,56 +471,402 @@ function renderHolidayNotes(){
   container.innerHTML=html;
 }
 
-/* REKAPITULASI */
+/* REKAPITULASI DATA */
+function getEmployeeSummary(employee,dates=getDates()){
+  const c={P:0,S:0,M:0,L:0,R:0,C:0,blank:0};
+
+  dates.forEach(date=>{
+    let value=data[employee+"_"+dateKey(date)]||"-";
+    if(value==="A")value="-";
+    if(c[value]!==undefined)c[value]++;
+    else c.blank++;
+  });
+
+  return {
+    P:c.P,
+    S:c.S,
+    M:c.M,
+    total:c.P+c.S+c.M,
+    off:c.L+c.R,
+    C:c.C,
+    blank:c.blank
+  };
+}
+
 function renderSummary(){
-  const dates=getDates();
   let html="";
-
   employees.forEach(employee=>{
-    const c={P:0,S:0,M:0,L:0,R:0,C:0,blank:0};
-
-    dates.forEach(date=>{
-      let value=data[employee+"_"+dateKey(date)]||"-";
-      if(value==="A")value="-";
-
-      if(c[value]!==undefined)c[value]++;
-      else c.blank++;
-    });
-
-    const total=c.P+c.S+c.M;
-    const totalOff=c.L+c.R;
-
+    const c=getEmployeeSummary(employee);
     html+=`<div class="summary-card">
       <h3>${employee}</h3>
       <p>Shift Pagi (P): <b>${c.P}</b></p>
       <p>Shift Siang (S): <b>${c.S}</b></p>
       <p>Shift Malam (M): <b>${c.M}</b></p>
-      <p>Total Hari Kerja: <b>${total}</b></p>
-      <p>OFF (L + R): <b>${totalOff}</b></p>
+      <p>Total Hari Kerja: <b>${c.total}</b></p>
+      <p>OFF (L + R): <b>${c.off}</b></p>
       <p>Cuti (C): <b>${c.C}</b></p>
       <p>Kosong (-): <b>${c.blank}</b></p>
     </div>`;
   });
-
   document.getElementById("summaryGrid").innerHTML=html;
 }
 
-/* EXPORT CSV */
+/* ==========================================
+   EXPORT MICROSOFT EXCEL (.XLSX)
+   Kalender, warna shift, keterangan libur,
+   dan rekapitulasi dalam satu worksheet.
+========================================== */
+
+async function exportExcel(){
+  const button=document.getElementById("exportExcelButton");
+  const dates=getDates();
+
+  if(typeof ExcelJS==="undefined"){
+    alert("Library Excel belum berhasil dimuat. Periksa koneksi internet, lalu coba kembali.");
+    return;
+  }
+
+  const originalText=button.innerHTML;
+  button.disabled=true;
+  button.innerHTML="⏳ Membuat Excel...";
+
+  try{
+    const workbook=new ExcelJS.Workbook();
+    workbook.creator="WorkShift Pro";
+    workbook.subject="Kalender Jadwal HelpDesk";
+    workbook.title="WorkShift Pro - Jadwal Karyawan";
+    workbook.created=new Date();
+
+    const sheet=workbook.addWorksheet("Jadwal Karyawan",{
+      views:[{state:"frozen",xSplit:1,ySplit:5}],
+      pageSetup:{
+        paperSize:9,
+        orientation:"landscape",
+        fitToPage:true,
+        fitToWidth:1,
+        fitToHeight:1,
+        margins:{
+          left:0.2,right:0.2,top:0.4,bottom:0.4,
+          header:0.1,footer:0.1
+        }
+      }
+    });
+
+    const color={
+      navy:"14213D",
+      blue:"DBEAFE",
+      blueText:"1D4ED8",
+      yellow:"FEF3C7",
+      yellowText:"92400E",
+      purple:"EDE9FE",
+      purpleText:"6D28D9",
+      green:"DCFCE7",
+      greenText:"166534",
+      orange:"FFEDD5",
+      orangeText:"9A3412",
+      red:"FEE2E2",
+      redText:"B91C1C",
+      border:"D8E2EF",
+      white:"FFFFFF",
+      muted:"64748B",
+      light:"F8FAFC"
+    };
+
+    const shiftStyle={
+      "P":{fill:color.blue,font:color.blueText},
+      "S":{fill:color.yellow,font:color.yellowText},
+      "M":{fill:color.purple,font:color.purpleText},
+      "L":{fill:color.green,font:color.greenText},
+      "R":{fill:color.green,font:color.greenText},
+      "C":{fill:color.orange,font:color.orangeText},
+      "-":{fill:color.white,font:color.navy}
+    };
+
+    const border={
+      top:{style:"thin",color:{argb:color.border}},
+      left:{style:"thin",color:{argb:color.border}},
+      bottom:{style:"thin",color:{argb:color.border}},
+      right:{style:"thin",color:{argb:color.border}}
+    };
+
+    const lastCol=dates.length+1;
+    const lastLetter=columnLetter(lastCol);
+
+    // Lebar kolom kalender
+    sheet.getColumn(1).width=15;
+    for(let c=2;c<=lastCol;c++){
+      sheet.getColumn(c).width=5.5;
+    }
+
+    // Judul
+    sheet.mergeCells(`A1:${lastLetter}1`);
+    const title=sheet.getCell("A1");
+    title.value="Kalender Jadwal Karyawan";
+    title.font={name:"Arial",size:16,bold:true,color:{argb:color.navy}};
+    title.alignment={vertical:"middle"};
+    sheet.getRow(1).height=30;
+
+    sheet.mergeCells(`A2:${lastLetter}2`);
+    const periodText=dates[0].toLocaleDateString("id-ID",{
+      day:"numeric",month:"long",year:"numeric"
+    })+" – "+dates[dates.length-1].toLocaleDateString("id-ID",{
+      day:"numeric",month:"long",year:"numeric"
+    });
+    sheet.getCell("A2").value="Periode: "+periodText;
+    sheet.getCell("A2").font={name:"Arial",size:10,color:{argb:color.muted}};
+    sheet.getRow(2).height=21;
+
+    // Header tanggal dan hari
+    sheet.mergeCells("A4:A5");
+    const employeeHeader=sheet.getCell("A4");
+    employeeHeader.value="Karyawan";
+    employeeHeader.font={bold:true,color:{argb:color.navy},size:9};
+    employeeHeader.fill={type:"pattern",pattern:"solid",fgColor:{argb:"EAF1F8"}};
+    employeeHeader.alignment={horizontal:"center",vertical:"middle",wrapText:true};
+    employeeHeader.border=border;
+
+    dates.forEach((date,index)=>{
+      const col=index+2;
+      const weekend=isRedDate(date);
+      const fill=weekend?color.red:"EAF1F8";
+      const fontColor=weekend?color.redText:color.navy;
+
+      const dayCell=sheet.getCell(4,col);
+      dayCell.value=date.getDate();
+      dayCell.font={bold:true,size:9,color:{argb:fontColor}};
+      dayCell.fill={type:"pattern",pattern:"solid",fgColor:{argb:fill}};
+      dayCell.alignment={horizontal:"center",vertical:"middle"};
+      dayCell.border=border;
+
+      const weekdayCell=sheet.getCell(5,col);
+      weekdayCell.value=["Min","Sen","Sel","Rab","Kam","Jum","Sab"][date.getDay()];
+      weekdayCell.font={size:8,color:{argb:fontColor}};
+      weekdayCell.fill={type:"pattern",pattern:"solid",fgColor:{argb:fill}};
+      weekdayCell.alignment={horizontal:"center",vertical:"middle"};
+      weekdayCell.border=border;
+    });
+
+    sheet.getRow(4).height=22;
+    sheet.getRow(5).height=19;
+
+    // Isi jadwal karyawan
+    employees.forEach((employee,empIndex)=>{
+      const row=6+empIndex;
+      const nameCell=sheet.getCell(row,1);
+      nameCell.value=employee;
+      nameCell.font={bold:true,size:9,color:{argb:color.navy}};
+      nameCell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"F5F8FC"}};
+      nameCell.alignment={horizontal:"center",vertical:"middle"};
+      nameCell.border=border;
+
+      dates.forEach((date,index)=>{
+        let value=data[employee+"_"+dateKey(date)]||"-";
+        if(value==="A")value="-";
+
+        const style=shiftStyle[value]||shiftStyle["-"];
+        const cell=sheet.getCell(row,index+2);
+        cell.value=value;
+        cell.font={bold:true,size:10,color:{argb:style.font}};
+        cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:style.fill}};
+        cell.alignment={horizontal:"center",vertical:"middle"};
+        cell.border=border;
+      });
+
+      sheet.getRow(row).height=25;
+    });
+
+    // Keterangan tanggal merah / libur nasional
+    const noteTitleRow=13;
+    sheet.mergeCells(`A${noteTitleRow}:${lastLetter}${noteTitleRow}`);
+    const noteTitle=sheet.getCell(noteTitleRow,1);
+    noteTitle.value="📌 Keterangan Tanggal Merah / Hari Libur Nasional";
+    noteTitle.font={bold:true,size:11,color:{argb:color.redText}};
+    noteTitle.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF5F5"}};
+    noteTitle.alignment={vertical:"middle"};
+    sheet.getRow(noteTitleRow).height=25;
+
+    const nationalHolidays=dates.filter(date=>holidayNames[dateKey(date)]);
+    const noteRows=nationalHolidays.length?nationalHolidays:[null];
+
+    noteRows.forEach((date,index)=>{
+      const row=noteTitleRow+1+index;
+      sheet.mergeCells(`A${row}:${lastLetter}${row}`);
+      const cell=sheet.getCell(row,1);
+
+      if(date){
+        const label=date.toLocaleDateString("id-ID",{
+          weekday:"long",day:"numeric",month:"long",year:"numeric"
+        });
+        cell.value=label+" — "+holidayNames[dateKey(date)];
+      }else{
+        cell.value="Tidak ada hari libur nasional yang tercatat pada periode ini.";
+      }
+
+      cell.font={size:9,color:{argb:color.muted}};
+      cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF7F7"}};
+      cell.alignment={vertical:"middle",wrapText:true};
+      sheet.getRow(row).height=22;
+    });
+
+    // Legenda warna
+    const legendTitleRow=16;
+    sheet.mergeCells(`A${legendTitleRow}:H${legendTitleRow}`);
+    sheet.getCell(legendTitleRow,1).value="Keterangan Shift";
+    sheet.getCell(legendTitleRow,1).font={
+      bold:true,size:11,color:{argb:color.navy}
+    };
+
+    const legend=[
+      ["P","Pagi (P)"],
+      ["S","Siang (S)"],
+      ["M","Malam (M)"],
+      ["L","OFF (L / R)"],
+      ["C","Cuti (C)"]
+    ];
+
+    legend.forEach((item,index)=>{
+      const col=1+index*5;
+      const style=shiftStyle[item[0]];
+      const codeCell=sheet.getCell(legendTitleRow+1,col);
+      codeCell.value=item[0];
+      codeCell.font={bold:true,color:{argb:style.font}};
+      codeCell.fill={type:"pattern",pattern:"solid",fgColor:{argb:style.fill}};
+      codeCell.alignment={horizontal:"center",vertical:"middle"};
+      codeCell.border=border;
+
+      sheet.mergeCells(
+        legendTitleRow+1,col+1,
+        legendTitleRow+1,col+4
+      );
+      const labelCell=sheet.getCell(legendTitleRow+1,col+1);
+      labelCell.value=item[1];
+      labelCell.font={size:9,color:{argb:color.navy}};
+      labelCell.alignment={vertical:"middle"};
+    });
+
+    // Rekapitulasi
+    const summaryTitleRow=20;
+    sheet.mergeCells(`A${summaryTitleRow}:H${summaryTitleRow}`);
+    sheet.getCell(summaryTitleRow,1).value="Rekapitulasi Jadwal Karyawan";
+    sheet.getCell(summaryTitleRow,1).font={
+      size:15,bold:true,color:{argb:color.navy}
+    };
+    sheet.getRow(summaryTitleRow).height=29;
+
+    const headers=[
+      "Karyawan","Shift Pagi (P)","Shift Siang (S)",
+      "Shift Malam (M)","Total Hari Kerja",
+      "OFF (L + R)","Cuti (C)","Kosong (-)"
+    ];
+
+    const headerRow=summaryTitleRow+2;
+    headers.forEach((label,index)=>{
+      const cell=sheet.getCell(headerRow,index+1);
+      cell.value=label;
+      cell.font={bold:true,size:9,color:{argb:color.white}};
+      cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:color.navy}};
+      cell.alignment={horizontal:"center",vertical:"middle",wrapText:true};
+      cell.border=border;
+    });
+    sheet.getRow(headerRow).height=32;
+
+    employees.forEach((employee,index)=>{
+      const row=headerRow+1+index;
+      const c=getEmployeeSummary(employee,dates);
+      const values=[
+        employee,c.P,c.S,c.M,c.total,c.off,c.C,c.blank
+      ];
+
+      values.forEach((value,colIndex)=>{
+        const cell=sheet.getCell(row,colIndex+1);
+        cell.value=value;
+        cell.font={
+          size:9,
+          bold:colIndex===0,
+          color:{argb:color.navy}
+        };
+        cell.fill={
+          type:"pattern",
+          pattern:"solid",
+          fgColor:{argb:index%2===0?"F8FAFD":color.white}
+        };
+        cell.alignment={
+          horizontal:colIndex===0?"left":"center",
+          vertical:"middle"
+        };
+        cell.border=border;
+      });
+      sheet.getRow(row).height=23;
+    });
+
+    // Lebar kolom rekap agar mudah dibaca
+    const summaryWidths=[16,16,16,16,18,15,13,13];
+    summaryWidths.forEach((width,index)=>{
+      sheet.getColumn(index+1).width=Math.max(
+        sheet.getColumn(index+1).width||0,width
+      );
+    });
+
+    // Pengaturan cetak dan tampilan
+    sheet.views=[{state:"frozen",xSplit:1,ySplit:5}];
+    sheet.pageSetup.printArea=`A1:${lastLetter}${headerRow+employees.length}`;
+    sheet.pageSetup.fitToWidth=1;
+    sheet.pageSetup.fitToHeight=1;
+    sheet.pageSetup.orientation="landscape";
+    sheet.pageSetup.paperSize=9;
+    sheet.pageSetup.horizontalCentered=true;
+    sheet.properties.defaultRowHeight=20;
+
+    // Buat file Excel dan unduh
+    const buffer=await workbook.xlsx.writeBuffer();
+    const blob=new Blob(
+      [buffer],
+      {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+    );
+
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="WorkShift-Pro-"+dateKey(dates[0])+".xlsx";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+
+  }catch(error){
+    console.error("Export Excel gagal:",error);
+    alert("Maaf, Excel gagal dibuat. Silakan coba kembali atau periksa koneksi internet.");
+  }finally{
+    button.disabled=false;
+    button.innerHTML=originalText;
+  }
+}
+
+/* Helper nomor kolom Excel */
+function columnLetter(number){
+  let result="";
+  while(number>0){
+    const remainder=(number-1)%26;
+    result=String.fromCharCode(65+remainder)+result;
+    number=Math.floor((number-1)/26);
+  }
+  return result;
+}
+
+/* EXPORT CSV - TETAP DISEDIAKAN */
 function exportCSV(){
   const dates=getDates();
   const rows=[];
-
   rows.push(["Karyawan",...dates.map(date=>dateKey(date))]);
 
   employees.forEach(employee=>{
     const row=[employee];
-
     dates.forEach(date=>{
       let value=data[employee+"_"+dateKey(date)]||"-";
       if(value==="A")value="-";
       row.push(value);
     });
-
     rows.push(row);
   });
 
@@ -577,10 +877,8 @@ function exportCSV(){
   const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
   const url=URL.createObjectURL(blob);
   const link=document.createElement("a");
-
   link.href=url;
   link.download="Jadwal-WorkShift-"+dateKey(dates[0])+".csv";
-
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -594,7 +892,6 @@ function render(){
   const dates=getDates();
   const start=dates[0];
   const end=dates[dates.length-1];
-
   const options={day:"numeric",month:"long",year:"numeric"};
 
   document.getElementById("periodTitle").textContent=
