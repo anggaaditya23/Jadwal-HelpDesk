@@ -36,6 +36,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .btn-danger{background:#dc2626;color:white}
 .btn-warning{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa}
 .btn-small{padding:7px 10px;font-size:11px}
+.import-area{width:100%;min-height:130px;padding:12px;border:1px solid var(--border);border-radius:9px;font:12px/1.5 Consolas,monospace;resize:vertical}
+.import-status{margin-top:10px;font-size:12px;line-height:1.6}
 .period{font-size:18px;font-weight:700}
 .panel{background:white;border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:20px;box-shadow:0 3px 10px rgba(15,23,42,.03)}
 .panel h2{font-size:17px;margin:0 0 15px}
@@ -60,12 +62,7 @@ th{background:#f1f5f9;color:#334155;font-weight:700}
 .P{background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe}
 .S{background:#fef3c7;color:#92400e;border-color:#fde68a}
 .M{background:#ede9fe;color:#6d28d9;border-color:#ddd6fe}
-.L,.R{
-  background:#dcfce7;
-  color:#166534;
-  border-color:#bbf7d0;
-  font-weight:800;
-}
+.L,.R{background:#dcfce7;color:#166534;border-color:#bbf7d0}
 .C{
   background:#FCA5A5;
   color:#991B1B;
@@ -157,6 +154,17 @@ footer{text-align:center;color:#94a3b8;font-size:11px;padding:15px}
         <button class="btn-primary" id="exportExcelButton" onclick="exportExcel()">📥 Export Excel (.xlsx)</button>
         <button class="btn-light" onclick="exportCSV()">Export CSV</button>
       </div>
+    </section>
+
+    <section class="panel">
+      <h2>Import Jadwal dari Excel</h2>
+      <p class="note" style="margin-bottom:10px">Copy sel tabel jadwal langsung dari Excel (mulai baris NO, NIK, NAMA sampai seluruh tanggal dan karyawan), lalu paste di kotak berikut. Kolom rekap seperti MASUK, P, M, S, LIBUR dan bagian KOMPOSISI akan diabaikan.</p>
+      <textarea id="excelPasteInput" class="import-area" placeholder="Paste tabel dari Excel di sini (Ctrl + V)..."></textarea>
+      <div class="toolbar-buttons" style="margin-top:10px">
+        <button class="btn-primary" onclick="importExcelPaste()">📋 Proses & Terapkan Jadwal</button>
+        <button class="btn-light" onclick="document.getElementById('excelPasteInput').value='';document.getElementById('importStatus').textContent='';">Bersihkan</button>
+      </div>
+      <div id="importStatus" class="import-status note">Import akan mengikuti periode aktif yang sedang terbuka (tanggal 16–15). Pastikan periode yang dipilih sudah benar.</div>
     </section>
 
     <section class="panel">
@@ -386,6 +394,69 @@ function toggleLock(){
   }
   saveLocks();
   render();
+}
+
+
+/* IMPORT JADWAL DARI HASIL COPY-PASTE EXCEL (TSV) */
+function importExcelPaste(){
+  const input=document.getElementById("excelPasteInput");
+  const status=document.getElementById("importStatus");
+  const raw=input.value.trim();
+  if(!raw){status.textContent="Silakan paste tabel dari Excel terlebih dahulu.";return;}
+  if(isLocked()){status.textContent="Periode ini sedang terkunci. Buka kunci jadwal sebelum melakukan import.";return;}
+
+  const rows=raw.replace(/\r/g,"").split("\n").map(line=>line.split("\t").map(cell=>cell.trim()));
+  const norm=value=>(value||"").toString().trim().toUpperCase();
+  const headerIndex=rows.findIndex(row=>row.some(cell=>norm(cell)==="NAMA"));
+  if(headerIndex<0){status.textContent="Header NAMA tidak ditemukan. Copy ulang mulai dari kolom NO, NIK, NAMA hingga tanggal jadwal.";return;}
+  const header=rows[headerIndex];
+  const nameCol=header.findIndex(cell=>norm(cell)==="NAMA");
+  let dateRowIndex=-1,dateCols=[];
+  for(let r=headerIndex+1;r<Math.min(rows.length,headerIndex+5);r++){
+    const cols=[];
+    rows[r].forEach((cell,c)=>{
+      if(c>nameCol && /^\d{1,2}$/.test(cell) && Number(cell)>=1 && Number(cell)<=31)cols.push(c);
+    });
+    if(cols.length>=28){dateRowIndex=r;dateCols=cols;break;}
+  }
+  if(dateRowIndex<0){status.textContent="Baris tanggal tidak terbaca. Pastikan baris angka tanggal (16, 17, 18, dan seterusnya) ikut di-copy.";return;}
+
+  const dates=getDates();
+  if(dateCols.length!==dates.length){
+    status.textContent=`Jumlah kolom tanggal yang terbaca ${dateCols.length}, sedangkan periode aktif membutuhkan ${dates.length} hari. Periksa pilihan periode dan area yang di-copy.`;return;
+  }
+  const copiedDays=dateCols.map(c=>Number(rows[dateRowIndex][c]));
+  if(copiedDays[0]!==16 || copiedDays[copiedDays.length-1]!==15){
+    status.textContent=`Rentang tanggal yang terbaca dimulai ${copiedDays[0]} dan berakhir ${copiedDays[copiedDays.length-1]}. Jadwal harus dimulai tanggal 16 dan berakhir tanggal 15.`;return;
+  }
+
+  const imported={};
+  const found=[];
+  for(let r=dateRowIndex+1;r<rows.length;r++){
+    const row=rows[r];
+    const possibleNames=row.map(norm);
+    const employee=employees.find(name=>possibleNames.includes(name));
+    if(!employee)continue;
+    const employeeCol=possibleNames.indexOf(employee);
+    const values=dateCols.map(c=>{
+      const token=norm(row[c]);
+      return codes.includes(token)?token:"-";
+    });
+    if(found.includes(employee))continue;
+    found.push(employee);
+    dates.forEach((date,index)=>{imported[employee+"_"+dateKey(date)]=values[index];});
+  }
+
+  const missing=employees.filter(name=>!found.includes(name));
+  if(found.length===0){status.textContent="Nama karyawan tidak ditemukan. Pastikan baris HUDA, SAHRUL, FERDI, MANAP, PAREL, dan ADIT ikut di-copy.";return;}
+  const periodLabel=dates[0].toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+" – "+dates[dates.length-1].toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"});
+  const warning=missing.length?"\nKaryawan yang tidak ditemukan: "+missing.join(", ")+". Jadwal mereka tidak akan diubah.":"";
+  const approved=confirm(`Data Excel terbaca untuk ${found.length} dari ${employees.length} karyawan.\nPeriode: ${periodLabel}\n\nJadwal karyawan yang ditemukan akan diganti dengan data hasil paste.${warning}\n\nLanjutkan?`);
+  if(!approved){status.textContent="Import dibatalkan. Jadwal tidak diubah.";return;}
+  Object.assign(data,imported);
+  saveData();
+  render();
+  status.textContent=`Berhasil mengimpor jadwal ${found.join(", ")} untuk periode ${periodLabel}.`+(missing.length?` Karyawan tidak ditemukan: ${missing.join(", ")}.`:"");
 }
 
 /* TABEL DESKTOP */
